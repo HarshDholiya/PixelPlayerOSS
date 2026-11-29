@@ -900,39 +900,101 @@ private fun ListeningHeatmapSection(summary: PlaybackStatsSummary, modifier: Mod
     val days = remember(summary) { summary.dayListeningDistribution?.days.orEmpty().takeLast(7) }
     val peak = remember(days) {
         days.maxOfOrNull { day ->
-            (0 until 24).maxOfOrNull { hour -> day.buckets.filter { it.startMinute / 60 == hour }.sumOf { it.totalDurationMs } } ?: 0L
+            (0 until 12).maxOfOrNull { period ->
+                day.buckets.filter { it.startMinute / 120 == period }.sumOf { it.totalDurationMs }
+            } ?: 0L
         } ?: 0L
     }
+    val activeCells = remember(days) {
+        days.sumOf { day ->
+            (0 until 12).count { period ->
+                day.buckets.any { it.startMinute / 120 == period && it.totalDurationMs > 0L }
+            }
+        }
+    }
+
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatsSectionHeader("When you listen", "Listening activity across the day")
+        StatsSectionHeader("When you listen", "Your listening rhythm throughout the week")
         if (days.isEmpty()) {
             StatsEmptyState(Icons.Outlined.AutoGraph, "No listening pattern yet", "Your activity will appear here as you listen")
         } else {
             Column(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainer).padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 days.forEach { day ->
                     val label = day.date.dayOfWeek.name.take(3).lowercase().replaceFirstChar { it.titlecase() }
-                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(label, modifier = Modifier.width(28.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        (0 until 24).forEach { hour ->
-                            val duration = day.buckets.filter { it.startMinute / 60 == hour }.sumOf { it.totalDurationMs }
-                            val strength = if (peak > 0L) duration.toFloat() / peak else 0f
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            label,
+                            modifier = Modifier.width(28.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        (0 until 12).forEach { period ->
+                            val duration = day.buckets
+                                .filter { it.startMinute / 120 == period }
+                                .sumOf { it.totalDurationMs }
+                            val strength = if (peak > 0L) (duration.toFloat() / peak).coerceIn(0f, 1f) else 0f
+                            val cellColor = if (duration <= 0L) {
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
+                            } else {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.22f + strength * 0.78f)
+                            }
                             Box(
-                                modifier = Modifier.weight(1f).height(18.dp).clip(RoundedCornerShape(4.dp))
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = if (duration == 0L) 0.07f else 0.18f + strength * 0.72f))
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(24.dp)
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(cellColor)
                             )
                         }
                     }
                 }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 36.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
                     Text("12 AM", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("6 AM", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("12 PM", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("6 PM", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("12 AM", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        "$activeCells active time blocks",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text("Less", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        listOf(0.22f, 0.48f, 0.72f, 1f).forEach { alpha ->
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = alpha))
+                            )
+                        }
+                        Text("More", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
