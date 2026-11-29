@@ -25,7 +25,9 @@ concurrency:
 jobs:
   build:
     name: Test APK
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    # Use GitHub-hosted runners instead of the repository's external Blacksmith
+    # runner, which left this job queued without ever starting.
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
