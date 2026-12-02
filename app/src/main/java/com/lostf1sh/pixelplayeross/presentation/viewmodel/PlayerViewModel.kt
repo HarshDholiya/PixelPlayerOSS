@@ -1901,6 +1901,9 @@ class PlayerViewModel @Inject constructor(
         playlistId: String? = null,
         indexInQueue: Int? = null
     ) {
+        if (isVoluntaryPlay) {
+            libraryStateHolder.onSongPlayRequested(song)
+        }
         if (cancelPendingQueueBuild) {
             cancelPendingFullQueuePlayback()
         }
@@ -1948,6 +1951,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun playSongAtPosition(song: Song, startPositionMs: Long) {
+        libraryStateHolder.onSongPlayRequested(song)
         viewModelScope.launch {
             val controller = mediaController ?: return@launch
             val bookmarkStartPositionMs = startPositionMs.coerceAtLeast(0L)
@@ -4896,6 +4900,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun playSong(song: Song) {
+        libraryStateHolder.onSongPlayRequested(song)
         viewModelScope.launch {
             val controller = mediaController ?: return@launch
             val mediaItem = buildResolvedPlaybackMediaItem(song)

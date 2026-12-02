@@ -56,6 +56,8 @@ class LibraryStateHolder @Inject constructor(
     val allSongsById = _allSongsById.asStateFlow()
 
     private val _albums = MutableStateFlow<ImmutableList<Album>>(persistentListOf())
+
+    private val recentAlbumPlayOverrides = java.util.concurrent.ConcurrentHashMap<String, Long>()
     val albums = _albums.asStateFlow()
 
     private val _artists = MutableStateFlow<ImmutableList<Artist>>(persistentListOf())
@@ -348,6 +350,40 @@ class LibraryStateHolder @Inject constructor(
         }
     }
 
+    /**
+     * Optimistically moves the album for a user-requested play to the top immediately.
+     * The timestamp override is also included in AlbumLastPlayed sorting so a subsequent
+     * library refresh cannot move the album back while playback history is still catching up.
+     */
+    fun onSongPlayRequested(song: Song) {
+        val playedAt = System.currentTimeMillis()
+        val albumIdKey = "id:${song.albumId}"
+        val albumTitleKey = "title:${song.album.trim().lowercase()}"
+        recentAlbumPlayOverrides[albumIdKey] = playedAt
+        if (albumTitleKey != "title:") {
+            recentAlbumPlayOverrides[albumTitleKey] = playedAt
+        }
+
+        if (_currentAlbumSortOption.value != SortOption.AlbumLastPlayed) return
+
+        val albumsNow = _albums.value
+        val matchingIndex = albumsNow.indexOfFirst { album ->
+            album.id.toString() == song.albumId.toString() ||
+                album.title.trim().equals(song.album.trim(), ignoreCase = true)
+        }
+        if (matchingIndex > 0) {
+            _albums.value = (listOf(albumsNow[matchingIndex]) +
+                albumsNow.filterIndexed { index, _ -> index != matchingIndex }).toImmutableList()
+        }
+
+        scope?.launch {
+            val sorted = withContext(Dispatchers.Default) {
+                sortAlbumsList(_albums.value, SortOption.AlbumLastPlayed).toImmutableList()
+            }
+            _albums.value = sorted
+        }
+    }
+
     fun sortAlbums(sortOption: SortOption, persist: Boolean = true) {
         scope?.launch {
             if (persist && _currentAlbumSortOption.value.storageKey == sortOption.storageKey) {
@@ -473,7 +509,9 @@ class LibraryStateHolder @Inject constructor(
                     compareByDescending<Album> {
                         maxOf(
                             lastPlayedByAlbumId[it.id.toString()] ?: 0L,
-                            lastPlayedByAlbumTitle[it.title.trim().lowercase()] ?: 0L
+                            lastPlayedByAlbumTitle[it.title.trim().lowercase()] ?: 0L,
+                            recentAlbumPlayOverrides["id:${it.id}"] ?: 0L,
+                            recentAlbumPlayOverrides["title:${it.title.trim().lowercase()}"] ?: 0L
                         )
                     }
                         .thenBy { it.title.lowercase() }

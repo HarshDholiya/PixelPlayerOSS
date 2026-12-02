@@ -373,6 +373,38 @@ fun StatsScreen(
                                 modifier = Modifier.padding(horizontal = ScreenGutter)
                             )
                         }
+                        // Keep the high-level listening totals first, followed by the
+                        // personal listening habits, as in the reference Statistics layout.
+                        item(key = "habits", contentType = "habits") {
+                            ListeningHabitsGrid(
+                                summary = summary,
+                                modifier = Modifier.padding(horizontal = ScreenGutter)
+                            )
+                        }
+                        // Listening activity over time follows the overview cards, before rankings.
+                        item(key = "artist_highlight", contentType = "artist_highlight") {
+                            TopArtistHighlight(
+                                summary = summary,
+                                artistImages = artistImages,
+                                onEntryClick = onRotationEntryClick,
+                                modifier = Modifier.padding(horizontal = ScreenGutter)
+                            )
+                        }
+                        item(key = "sessions", contentType = "sessions") {
+                            SessionOverviewSection(summary = summary, modifier = Modifier.padding(horizontal = ScreenGutter))
+                        }
+                        item(key = "heatmap", contentType = "heatmap") {
+                            ListeningHeatmapSection(summary = summary, modifier = Modifier.padding(horizontal = ScreenGutter))
+                        }
+                        item(key = "top_songs", contentType = "top_songs") {
+                            TopSongsSection(summary = summary, onEntryClick = onRotationEntryClick, modifier = Modifier.padding(horizontal = ScreenGutter))
+                        }
+                        item(key = "top_albums", contentType = "top_albums") {
+                            TopAlbumsSection(summary = summary, onEntryClick = onRotationEntryClick, modifier = Modifier.padding(horizontal = ScreenGutter))
+                        }
+                        item(key = "top_genres", contentType = "top_genres") {
+                            TopGenresSection(summary = summary, onEntryClick = onRotationEntryClick, modifier = Modifier.padding(horizontal = ScreenGutter))
+                        }
                         item(key = "timeline", contentType = "timeline") {
                             ListeningTimelineSection(
                                 summary = summary,
@@ -381,21 +413,8 @@ fun StatsScreen(
                                 modifier = Modifier.padding(horizontal = ScreenGutter)
                             )
                         }
-                        item(key = "heavy_rotation", contentType = "heavy_rotation") {
-                            HeavyRotationSection(
-                                summary = summary,
-                                artistImages = artistImages,
-                                selected = selectedRotation,
-                                onSelected = { selectedRotation = it },
-                                onEntryClick = onRotationEntryClick,
-                                modifier = Modifier.padding(horizontal = ScreenGutter)
-                            )
-                        }
                         item(key = "habits", contentType = "habits") {
-                            ListeningHabitsGrid(
-                                summary = summary,
-                                modifier = Modifier.padding(horizontal = ScreenGutter)
-                            )
+                            ListeningHabitsGrid(summary = summary, modifier = Modifier.padding(horizontal = ScreenGutter))
                         }
                         item(key = "variety", contentType = "variety") {
                             ListeningVarietyCard(
@@ -804,6 +823,392 @@ private fun RangeTabsHeader(
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = if (index == selectedIndex) FontWeight.Bold else FontWeight.Medium
                     )
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun TopArtistHighlight(
+    summary: PlaybackStatsSummary,
+    artistImages: Map<String, String>,
+    onEntryClick: (RotationEntry) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val entry = remember(summary, artistImages) {
+        buildRotationEntries(summary, RotationDimension.Artists, artistImages).firstOrNull()
+    }
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        StatsSectionHeader("Top artist", "Your most-listened artist in this period")
+        if (entry == null) {
+            StatsEmptyState(Icons.Outlined.Person, "No artist ranking yet", "Artist insights will appear as you listen")
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(MaterialTheme.colorScheme.secondaryContainer)
+                    .clickable { onEntryClick(entry) }
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                RotationArtwork(entry, 18.dp, false, Modifier.size(76.dp))
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(entry.title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSecondaryContainer, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(formatListeningDurationCompact(entry.durationMs), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    Text(pluralStringResource(R.plurals.stats_plays_count, entry.playCount, entry.playCount), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f))
+                }
+                Icon(Icons.Outlined.Person, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SessionMetricCard("Longest streak", pluralStringResource(R.plurals.stats_days_count, summary.longestStreakDays, summary.longestStreakDays), Modifier.weight(1f))
+            SessionMetricCard("Active days", NumberFormat.getIntegerInstance().format(summary.activeDays), Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun SessionOverviewSection(summary: PlaybackStatsSummary, modifier: Modifier = Modifier) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        StatsSectionHeader("Listening sessions", "Your listening time, session by session")
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SessionMetricCard("Sessions", NumberFormat.getIntegerInstance().format(summary.totalSessions), Modifier.weight(1f))
+            SessionMetricCard("Average", formatListeningDurationCompact(summary.averageSessionDurationMs), Modifier.weight(1f))
+            SessionMetricCard("Longest", formatListeningDurationCompact(summary.longestSessionDurationMs), Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun SessionMetricCard(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(value, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    }
+}
+
+@Composable
+private fun ListeningHeatmapSection(summary: PlaybackStatsSummary, modifier: Modifier = Modifier) {
+    val days = remember(summary) { summary.dayListeningDistribution?.days.orEmpty().takeLast(7) }
+    val periods = listOf(
+        "Morning" to (360 until 720),
+        "Afternoon" to (720 until 1080),
+        "Evening" to (1080 until 1440),
+        "Night" to (0 until 360)
+    )
+    val periodDurations = remember(days) {
+        days.map { day ->
+            periods.map { (_, range) ->
+                day.buckets.filter { it.startMinute in range }.sumOf { it.totalDurationMs }
+            }
+        }
+    }
+    val peak = remember(periodDurations) {
+        periodDurations.flatten().maxOrNull() ?: 0L
+    }
+    val mostActive = remember(days, periodDurations) {
+        periodDurations.flatMapIndexed { dayIndex, values ->
+            values.mapIndexed { periodIndex, duration ->
+                Triple(dayIndex, periodIndex, duration)
+            }
+        }.maxByOrNull { it.third }?.takeIf { it.third > 0L }
+    }
+
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (days.isEmpty()) {
+            StatsSectionHeader("When you listen", "Weekly listening activity")
+            StatsEmptyState(Icons.Outlined.AutoGraph, "No listening pattern yet", "Your activity will appear here as you listen")
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Color(0xFF11151F))
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        "When you listen",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontFamily = rememberStatsFlexFont(weight = 720, width = 108f),
+                        color = Color(0xFFF1F2F5)
+                    )
+                    Text(
+                        "This week",
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color(0xFF0D1B30))
+                            .padding(horizontal = 11.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontFamily = rememberStatsFlexFont(weight = 650, width = 105f),
+                        color = Color(0xFF3988E8)
+                    )
+                }
+                Text(
+                    "Weekly listening activity",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = Color(0xFFAEB6C5)
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    days.forEachIndexed { dayIndex, day ->
+                        val label = day.date.dayOfWeek.name.take(3)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                label,
+                                modifier = Modifier.width(42.dp),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontFamily = rememberStatsFlexFont(weight = 580, width = 100f),
+                                color = Color(0xFFC1C8D4)
+                            )
+                            periods.indices.forEach { periodIndex ->
+                                val duration = periodDurations[dayIndex][periodIndex]
+                                val strength = if (peak > 0L) (duration.toFloat() / peak).coerceIn(0f, 1f) else 0f
+                                val cellColor = when {
+                                    duration <= 0L -> Color(0xFF252D3A)
+                                    strength < 0.34f -> Color(0xFF354D73)
+                                    strength < 0.72f -> Color(0xFF477DBB)
+                                    else -> Color(0xFF65BDE9)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(29.dp)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(cellColor)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(2.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Color(0xFF303542))
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TimePeriodLegend("Morning", Color(0xFFF5C32F), TimePeriodIcon.Morning, Modifier.weight(1f))
+                    TimePeriodLegend("Afternoon", Color(0xFF27BDEB), TimePeriodIcon.Afternoon, Modifier.weight(1f))
+                    TimePeriodLegend("Evening", Color(0xFFE66CB4), TimePeriodIcon.Evening, Modifier.weight(1f))
+                    TimePeriodLegend("Night", Color(0xFFA78BFA), TimePeriodIcon.Night, Modifier.weight(1f))
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Outlined.AutoGraph, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text(
+                        "YOUR MOST ACTIVE PERIOD",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontFamily = rememberStatsFlexFont(weight = 650, width = 105f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                val activeLabel = mostActive?.let { (dayIndex, periodIndex, _) ->
+                    val dayName = days[dayIndex].date.dayOfWeek.name.lowercase()
+                        .replaceFirstChar { it.titlecase(Locale.getDefault()) }
+                    "$dayName ${periods[periodIndex].first.lowercase()}"
+                } ?: "Not enough listening data yet"
+                Text(
+                    activeLabel,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontFamily = rememberStatsFlexFont(weight = 720, width = 108f),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    "Based on your listening history",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+private enum class TimePeriodIcon { Morning, Afternoon, Evening, Night }
+
+@Composable
+private fun TimePeriodLegend(
+    label: String,
+    tint: Color,
+    icon: TimePeriodIcon,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        androidx.compose.foundation.Canvas(modifier = Modifier.size(30.dp)) {
+            val stroke = 2.4.dp.toPx()
+            val centerX = size.width / 2f
+            val centerY = size.height / 2f
+            fun line(x1: Float, y1: Float, x2: Float, y2: Float) {
+                drawLine(tint, Offset(x1, y1), Offset(x2, y2), strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            }
+            when (icon) {
+                TimePeriodIcon.Morning, TimePeriodIcon.Evening -> {
+                    drawArc(
+                        color = tint,
+                        startAngle = 180f,
+                        sweepAngle = 180f,
+                        useCenter = false,
+                        topLeft = Offset(centerX - 9.dp.toPx(), centerY - 7.dp.toPx()),
+                        size = Size(18.dp.toPx(), 18.dp.toPx()),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke)
+                    )
+                    line(centerX - 13.dp.toPx(), centerY + 4.dp.toPx(), centerX + 13.dp.toPx(), centerY + 4.dp.toPx())
+                    line(centerX - 9.dp.toPx(), centerY + 9.dp.toPx(), centerX + 9.dp.toPx(), centerY + 9.dp.toPx())
+                    if (icon == TimePeriodIcon.Morning) {
+                        line(centerX, centerY - 13.dp.toPx(), centerX, centerY - 8.dp.toPx())
+                        line(centerX - 12.dp.toPx(), centerY - 7.dp.toPx(), centerX - 9.dp.toPx(), centerY - 4.dp.toPx())
+                        line(centerX + 12.dp.toPx(), centerY - 7.dp.toPx(), centerX + 9.dp.toPx(), centerY - 4.dp.toPx())
+                        line(centerX - 3.dp.toPx(), centerY - 1.dp.toPx(), centerX, centerY - 5.dp.toPx())
+                        line(centerX + 3.dp.toPx(), centerY - 1.dp.toPx(), centerX, centerY - 5.dp.toPx())
+                    } else {
+                        line(centerX, centerY - 5.dp.toPx(), centerX, centerY)
+                        line(centerX - 3.dp.toPx(), centerY - 2.dp.toPx(), centerX, centerY + 1.dp.toPx())
+                        line(centerX + 3.dp.toPx(), centerY - 2.dp.toPx(), centerX, centerY + 1.dp.toPx())
+                        line(centerX - 12.dp.toPx(), centerY - 7.dp.toPx(), centerX - 9.dp.toPx(), centerY - 4.dp.toPx())
+                        line(centerX + 12.dp.toPx(), centerY - 7.dp.toPx(), centerX + 9.dp.toPx(), centerY - 4.dp.toPx())
+                    }
+                }
+                TimePeriodIcon.Afternoon -> {
+                    drawCircle(tint, radius = 7.dp.toPx(), center = Offset(centerX, centerY))
+                    for (angle in 0 until 8) {
+                        val radians = Math.toRadians(angle * 45.0)
+                        val inner = 11.dp.toPx()
+                        val outer = 14.dp.toPx()
+                        line(
+                            centerX + kotlin.math.cos(radians).toFloat() * inner,
+                            centerY + kotlin.math.sin(radians).toFloat() * inner,
+                            centerX + kotlin.math.cos(radians).toFloat() * outer,
+                            centerY + kotlin.math.sin(radians).toFloat() * outer
+                        )
+                    }
+                }
+                TimePeriodIcon.Night -> {
+                    drawArc(
+                        color = tint,
+                        startAngle = 55f,
+                        sweepAngle = 250f,
+                        useCenter = false,
+                        topLeft = Offset(centerX - 12.dp.toPx(), centerY - 13.dp.toPx()),
+                        size = Size(25.dp.toPx(), 26.dp.toPx()),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke)
+                    )
+                    drawCircle(Color(0xFF11151F), radius = 9.dp.toPx(), center = Offset(centerX + 6.dp.toPx(), centerY - 5.dp.toPx()))
+                }
+            }
+        }
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            fontFamily = rememberStatsFlexFont(weight = 580, width = 100f),
+            color = Color(0xFFE0E3EA),
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+@Composable
+private fun TopSongsSection(summary: PlaybackStatsSummary, onEntryClick: (RotationEntry) -> Unit, modifier: Modifier = Modifier) {
+    val entries = remember(summary) { buildRotationEntries(summary, RotationDimension.Tracks, emptyMap()) }
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        StatsSectionHeader("Top songs", "Your most-played tracks")
+        if (entries.isEmpty()) {
+            StatsEmptyState(Icons.Outlined.MusicNote, "No top songs yet", "Your most-played songs will appear here")
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                entries.forEachIndexed { index, entry ->
+                    RotationRankRow(entry, index + 1, entry.durationMs.toFloat() / entries.first().durationMs.coerceAtLeast(1L), segmentedItemShape(index, entries.size), onEntryClick)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopAlbumsSection(summary: PlaybackStatsSummary, onEntryClick: (RotationEntry) -> Unit, modifier: Modifier = Modifier) {
+    val entries = remember(summary) { buildRotationEntries(summary, RotationDimension.Albums, emptyMap()) }
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        StatsSectionHeader("Top albums", "Albums you return to most")
+        if (entries.isEmpty()) {
+            StatsEmptyState(Icons.Outlined.Album, "No top albums yet", "Album rankings will appear here")
+        } else {
+            entries.chunked(2).forEach { pair ->
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    pair.forEach { entry ->
+                        Column(
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(20.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                                .clickable { onEntryClick(entry) }.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            RotationArtwork(entry, 14.dp, false, Modifier.fillMaxWidth().height(128.dp))
+                            Text(entry.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(pluralStringResource(R.plurals.stats_plays_count, entry.playCount, entry.playCount), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TopGenresSection(summary: PlaybackStatsSummary, onEntryClick: (RotationEntry) -> Unit, modifier: Modifier = Modifier) {
+    val entries = remember(summary) { buildRotationEntries(summary, RotationDimension.Genres, emptyMap()) }
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        StatsSectionHeader("Top genres", "The styles behind your listening")
+        if (entries.isEmpty()) {
+            StatsEmptyState(Icons.Outlined.Category, "No genres yet", "Genre insights will appear here")
+        } else {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                entries.forEach { entry ->
+                    Column(
+                        modifier = Modifier.clip(RoundedCornerShape(18.dp))
+                            .background(MaterialTheme.colorScheme.secondaryContainer)
+                            .clickable { onEntryClick(entry) }.padding(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
+                        Text(entry.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                        Text(pluralStringResource(R.plurals.stats_plays_count, entry.playCount, entry.playCount), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f))
+                    }
                 }
             }
         }
