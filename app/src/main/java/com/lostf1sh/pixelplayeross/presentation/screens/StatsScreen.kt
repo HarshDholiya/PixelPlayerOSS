@@ -898,106 +898,249 @@ private fun SessionMetricCard(label: String, value: String, modifier: Modifier =
 @Composable
 private fun ListeningHeatmapSection(summary: PlaybackStatsSummary, modifier: Modifier = Modifier) {
     val days = remember(summary) { summary.dayListeningDistribution?.days.orEmpty().takeLast(7) }
-    val peak = remember(days) {
-        days.maxOfOrNull { day ->
-            (0 until 12).maxOfOrNull { period ->
-                day.buckets.filter { it.startMinute / 120 == period }.sumOf { it.totalDurationMs }
-            } ?: 0L
-        } ?: 0L
-    }
-    val activeCells = remember(days) {
-        days.sumOf { day ->
-            (0 until 12).count { period ->
-                day.buckets.any { it.startMinute / 120 == period && it.totalDurationMs > 0L }
+    val periods = listOf(
+        "Morning" to (360 until 720),
+        "Afternoon" to (720 until 1080),
+        "Evening" to (1080 until 1440),
+        "Night" to (0 until 360)
+    )
+    val periodDurations = remember(days) {
+        days.map { day ->
+            periods.map { (_, range) ->
+                day.buckets.filter { it.startMinute in range }.sumOf { it.totalDurationMs }
             }
         }
     }
+    val peak = remember(periodDurations) {
+        periodDurations.flatten().maxOrNull() ?: 0L
+    }
+    val mostActive = remember(days, periodDurations) {
+        periodDurations.flatMapIndexed { dayIndex, values ->
+            values.mapIndexed { periodIndex, duration ->
+                Triple(dayIndex, periodIndex, duration)
+            }
+        }.maxByOrNull { it.third }?.takeIf { it.third > 0L }
+    }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatsSectionHeader("When you listen", "Your listening rhythm throughout the week")
         if (days.isEmpty()) {
+            StatsSectionHeader("When you listen", "Weekly listening activity")
             StatsEmptyState(Icons.Outlined.AutoGraph, "No listening pattern yet", "Your activity will appear here as you listen")
         } else {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(24.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .background(Color(0xFF11151F))
                     .padding(horizontal = 16.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                days.forEach { day ->
-                    val label = day.date.dayOfWeek.name.take(3).lowercase().replaceFirstChar { it.titlecase() }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            label,
-                            modifier = Modifier.width(28.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        (0 until 12).forEach { period ->
-                            val duration = day.buckets
-                                .filter { it.startMinute / 120 == period }
-                                .sumOf { it.totalDurationMs }
-                            val strength = if (peak > 0L) (duration.toFloat() / peak).coerceIn(0f, 1f) else 0f
-                            val cellColor = if (duration <= 0L) {
-                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
-                            } else {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.22f + strength * 0.78f)
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(24.dp)
-                                    .clip(RoundedCornerShape(7.dp))
-                                    .background(cellColor)
-                            )
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 36.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("12 AM", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("6 AM", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("12 PM", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("6 PM", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("12 AM", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        "$activeCells active time blocks",
-                        style = MaterialTheme.typography.labelSmall,
+                        "When you listen",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontFamily = rememberStatsFlexFont(weight = 720, width = 108f),
+                        color = Color(0xFFF1F2F5)
+                    )
+                    Text(
+                        "This week",
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color(0xFF0D1B30))
+                            .padding(horizontal = 11.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontFamily = rememberStatsFlexFont(weight = 650, width = 105f),
+                        color = Color(0xFF3988E8)
+                    )
+                }
+                Text(
+                    "Weekly listening activity",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = Color(0xFFAEB6C5)
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    days.forEachIndexed { dayIndex, day ->
+                        val label = day.date.dayOfWeek.name.take(3)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                label,
+                                modifier = Modifier.width(42.dp),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontFamily = rememberStatsFlexFont(weight = 580, width = 100f),
+                                color = Color(0xFFC1C8D4)
+                            )
+                            periods.indices.forEach { periodIndex ->
+                                val duration = periodDurations[dayIndex][periodIndex]
+                                val strength = if (peak > 0L) (duration.toFloat() / peak).coerceIn(0f, 1f) else 0f
+                                val cellColor = when {
+                                    duration <= 0L -> Color(0xFF252D3A)
+                                    strength < 0.34f -> Color(0xFF354D73)
+                                    strength < 0.72f -> Color(0xFF477DBB)
+                                    else -> Color(0xFF65BDE9)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(29.dp)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(cellColor)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(2.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Color(0xFF303542))
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TimePeriodLegend("Morning", Color(0xFFF5C32F), TimePeriodIcon.Morning, Modifier.weight(1f))
+                    TimePeriodLegend("Afternoon", Color(0xFF27BDEB), TimePeriodIcon.Afternoon, Modifier.weight(1f))
+                    TimePeriodLegend("Evening", Color(0xFFE66CB4), TimePeriodIcon.Evening, Modifier.weight(1f))
+                    TimePeriodLegend("Night", Color(0xFFA78BFA), TimePeriodIcon.Night, Modifier.weight(1f))
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Outlined.AutoGraph, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text(
+                        "YOUR MOST ACTIVE PERIOD",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontFamily = rememberStatsFlexFont(weight = 650, width = 105f),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Text("Less", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        listOf(0.22f, 0.48f, 0.72f, 1f).forEach { alpha ->
-                            Box(
-                                modifier = Modifier
-                                    .size(10.dp)
-                                    .clip(RoundedCornerShape(3.dp))
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = alpha))
-                            )
-                        }
-                        Text("More", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                val activeLabel = mostActive?.let { (dayIndex, periodIndex, _) ->
+                    val dayName = days[dayIndex].date.dayOfWeek.name.lowercase()
+                        .replaceFirstChar { it.titlecase(Locale.getDefault()) }
+                    "$dayName ${periods[periodIndex].first.lowercase()}"
+                } ?: "Not enough listening data yet"
+                Text(
+                    activeLabel,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontFamily = rememberStatsFlexFont(weight = 720, width = 108f),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    "Based on your listening history",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+private enum class TimePeriodIcon { Morning, Afternoon, Evening, Night }
+
+@Composable
+private fun TimePeriodLegend(
+    label: String,
+    tint: Color,
+    icon: TimePeriodIcon,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        androidx.compose.foundation.Canvas(modifier = Modifier.size(30.dp)) {
+            val stroke = 2.4.dp.toPx()
+            val centerX = size.width / 2f
+            val centerY = size.height / 2f
+            fun line(x1: Float, y1: Float, x2: Float, y2: Float) {
+                drawLine(tint, Offset(x1, y1), Offset(x2, y2), strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            }
+            when (icon) {
+                TimePeriodIcon.Morning, TimePeriodIcon.Evening -> {
+                    drawArc(
+                        color = tint,
+                        startAngle = 180f,
+                        sweepAngle = 180f,
+                        useCenter = false,
+                        topLeft = Offset(centerX - 9.dp.toPx(), centerY - 7.dp.toPx()),
+                        size = Size(18.dp.toPx(), 18.dp.toPx()),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke)
+                    )
+                    line(centerX - 13.dp.toPx(), centerY + 4.dp.toPx(), centerX + 13.dp.toPx(), centerY + 4.dp.toPx())
+                    line(centerX - 9.dp.toPx(), centerY + 9.dp.toPx(), centerX + 9.dp.toPx(), centerY + 9.dp.toPx())
+                    if (icon == TimePeriodIcon.Morning) {
+                        line(centerX, centerY - 13.dp.toPx(), centerX, centerY - 8.dp.toPx())
+                        line(centerX - 12.dp.toPx(), centerY - 7.dp.toPx(), centerX - 9.dp.toPx(), centerY - 4.dp.toPx())
+                        line(centerX + 12.dp.toPx(), centerY - 7.dp.toPx(), centerX + 9.dp.toPx(), centerY - 4.dp.toPx())
+                        line(centerX - 3.dp.toPx(), centerY - 1.dp.toPx(), centerX, centerY - 5.dp.toPx())
+                        line(centerX + 3.dp.toPx(), centerY - 1.dp.toPx(), centerX, centerY - 5.dp.toPx())
+                    } else {
+                        line(centerX, centerY - 5.dp.toPx(), centerX, centerY)
+                        line(centerX - 3.dp.toPx(), centerY - 2.dp.toPx(), centerX, centerY + 1.dp.toPx())
+                        line(centerX + 3.dp.toPx(), centerY - 2.dp.toPx(), centerX, centerY + 1.dp.toPx())
+                        line(centerX - 12.dp.toPx(), centerY - 7.dp.toPx(), centerX - 9.dp.toPx(), centerY - 4.dp.toPx())
+                        line(centerX + 12.dp.toPx(), centerY - 7.dp.toPx(), centerX + 9.dp.toPx(), centerY - 4.dp.toPx())
                     }
+                }
+                TimePeriodIcon.Afternoon -> {
+                    drawCircle(tint, radius = 7.dp.toPx(), center = Offset(centerX, centerY))
+                    for (angle in 0 until 8) {
+                        val radians = Math.toRadians(angle * 45.0)
+                        val inner = 11.dp.toPx()
+                        val outer = 14.dp.toPx()
+                        line(
+                            centerX + kotlin.math.cos(radians).toFloat() * inner,
+                            centerY + kotlin.math.sin(radians).toFloat() * inner,
+                            centerX + kotlin.math.cos(radians).toFloat() * outer,
+                            centerY + kotlin.math.sin(radians).toFloat() * outer
+                        )
+                    }
+                }
+                TimePeriodIcon.Night -> {
+                    drawArc(
+                        color = tint,
+                        startAngle = 55f,
+                        sweepAngle = 250f,
+                        useCenter = false,
+                        topLeft = Offset(centerX - 12.dp.toPx(), centerY - 13.dp.toPx()),
+                        size = Size(25.dp.toPx(), 26.dp.toPx()),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke)
+                    )
+                    drawCircle(Color(0xFF11151F), radius = 9.dp.toPx(), center = Offset(centerX + 6.dp.toPx(), centerY - 5.dp.toPx()))
                 }
             }
         }
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            fontFamily = rememberStatsFlexFont(weight = 580, width = 100f),
+            color = Color(0xFFE0E3EA),
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 
