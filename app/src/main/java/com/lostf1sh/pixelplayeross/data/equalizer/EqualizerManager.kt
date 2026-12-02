@@ -78,8 +78,6 @@ class EqualizerManager @Inject constructor() {
 
     private var isBassBoostSupportedGlobal = false
     private var isVirtualizerSupportedGlobal = false
-    private var effectsDisabledForProcess = false
-    private var effectsDisableReason: String? = null
     
     init {
         checkDeviceSupport()
@@ -125,14 +123,6 @@ class EqualizerManager @Inject constructor() {
      * Call this when the player is created or swapped during crossfade.
      */
     suspend fun attachToAudioSession(audioSessionId: Int) {
-        if (effectsDisabledForProcess) {
-            Timber.tag(TAG).d(
-                "Skipping attachToAudioSession($audioSessionId): audio effects disabled (%s)",
-                effectsDisableReason ?: "unknown reason"
-            )
-            return
-        }
-
         if (audioSessionId == 0) {
             Timber.tag(TAG).w("Invalid audio session ID: 0")
             return
@@ -154,17 +144,13 @@ class EqualizerManager @Inject constructor() {
                     enabled = _isEnabled.value
                 }
             } catch (e: Exception) {
-                effectsDisabledForProcess = true
-                effectsDisableReason = "${e.javaClass.simpleName}: ${e.message ?: "unknown"}"
-                _isEnabled.value = false
-                _bassBoostEnabled.value = false
-                _virtualizerEnabled.value = false
-                _loudnessEnhancerEnabled.value = false
-                isBassBoostSupportedGlobal = false
-                isVirtualizerSupportedGlobal = false
+                // Do not permanently disable the equalizer after one failed session attach.
+                // Android can reject an effect while the output session is being created or
+                // replaced; a later playback session may accept it. Keep the user's saved
+                // settings intact so the service can retry on the next session notification.
                 Timber.tag(TAG).w(
                     e,
-                    "Audio effects unavailable on this device/audio route. Disabling EQ stack for this process."
+                    "Equalizer could not attach to audio session $audioSessionId; will retry on the next session."
                 )
                 release()
                 return
